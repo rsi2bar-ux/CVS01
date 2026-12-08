@@ -1,0 +1,9 @@
+{
+  "name": "history-exporter",
+  "version": "1.0.0",
+  "description": "NIFTY/SENSEX history CSV exporter (Dhan TOTP + Angel One SmartAPI)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "otplib": "^12.0.1" },
+  "engines": { "node": ">=18.0.0" }
+}
