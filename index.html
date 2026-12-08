@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>History Exporter</title>
+<style>
+:root{--bg:#0a0e16;--p:#12182a;--b:#232b42;--t:#f0f3fa;--m:#a3aec4;--a:#ff8c3b;--g:#2dd4a7;--r:#ef5975}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font-family:-apple-system,Segoe UI,Roboto,sans-serif;padding:14px 14px 60px}
+h1{font-size:20px;margin:4px 0 2px}.sub{color:var(--m);font-size:12.5px;margin-bottom:12px;line-height:1.5}
+.card{background:var(--p);border:1px solid var(--b);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:12px;color:var(--m);margin:10px 0 4px}
+input,select{width:100%;background:#0c1220;border:1px solid var(--b);border-radius:10px;color:var(--t);padding:12px;font-size:15px}
+.tabs{display:flex;gap:8px}.tabs button{flex:1;padding:12px;border-radius:12px;border:1px solid var(--b);background:var(--p);color:var(--m);font-weight:800;font-size:14px}
+.tabs button.on{color:#1a0e00;background:var(--a);border-color:var(--a)}
+.row{display:flex;gap:10px}.row>*{flex:1}.chk{display:flex;gap:16px;margin-top:6px}.chk label{display:flex;align-items:center;gap:6px;margin:0;color:var(--t);font-size:14px}.chk input{width:auto}
+.go{width:100%;margin-top:14px;padding:15px;border:none;border-radius:12px;background:var(--g);color:#04231a;font-weight:800;font-size:16px}
+.go:disabled{opacity:.5}.bar{height:8px;background:#0c1220;border-radius:6px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;width:0;background:var(--g)}
+pre{background:#0c1220;border-radius:10px;padding:10px;font-size:11.5px;line-height:1.5;max-height:260px;overflow:auto;white-space:pre-wrap;margin:8px 0 0;color:var(--m)}
+.f{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border:1px solid var(--b);border-radius:10px;margin-top:8px;font-size:13px}
+.f a{background:var(--a);color:#1a0e00;font-weight:800;padding:9px 14px;border-radius:10px;text-decoration:none;white-space:nowrap}
+.hint{font-size:11.5px;color:var(--m);line-height:1.5;margin-top:8px}.hide{display:none}
+</style></head><body>
+<h1>📥 History Exporter</h1>
+<div class="sub">NIFTY / SENSEX candles → CSV. Credentials sirf is export ke liye memory me rehte hain, save nahi hote.</div>
+<div class="card" id="codeBox" style="display:none"><label style="margin-top:0">Access code</label><input id="code" type="password" autocomplete="off"></div>
+<div class="tabs"><button id="tDhan" class="on">Dhan (TOTP)</button><button id="tAngel">Angel One</button></div>
+<div class="card" style="margin-top:12px">
+ <div id="fDhan">
+  <label style="margin-top:0">Dhan Client ID</label><input id="dCid" autocomplete="off" inputmode="numeric">
+  <label>Dhan PIN</label><input id="dPin" type="password" autocomplete="off">
+  <label>TOTP secret (lamba code, 6-digit nahi)</label><input id="dTotp" type="password" autocomplete="off">
+  <label>Ya seedha access token (optional)</label><input id="dTok" type="password" autocomplete="off">
+  <div class="hint" id="dEnv"></div>
+ </div>
+ <div id="fAngel" class="hide">
+  <label style="margin-top:0">API key</label><input id="aKey" type="password" autocomplete="off">
+  <label>Client code</label><input id="aCc" autocomplete="off">
+  <label>PIN</label><input id="aPin" type="password" autocomplete="off">
+  <label>TOTP secret</label><input id="aTotp" type="password" autocomplete="off">
+  <div class="hint" id="aEnv"></div>
+ </div>
+</div>
+<div class="card">
+ <div class="chk"><label><input type="checkbox" id="sN" checked> NIFTY</label><label><input type="checkbox" id="sS" checked> SENSEX</label></div>
+ <div class="row"><div><label>Kya chahiye</label><select id="kind"><option value="both">Intraday + Daily</option><option value="intraday">Sirf intraday</option><option value="daily">Sirf daily</option></select></div>
+ <div><label>Intraday TF</label><select id="iv"><option value="5">5 min</option><option value="15">15 min</option><option value="1">1 min</option></select></div></div>
+ <div class="row"><div><label>Intraday saal (max 5)</label><input id="yrs" type="number" value="5" step="0.5" min="0.1" max="5"></div>
+ <div><label>Daily saal</label><input id="dyrs" type="number" value="10" min="1" max="20"></div></div>
+ <button class="go" id="go">▶ Export shuru karo</button>
+</div>
+<div class="card hide" id="out"><div id="st" style="font-weight:800">Chal raha hai…</div><div class="bar"><i id="pb"></i></div><div id="files"></div><pre id="log"></pre></div>
+<script>
+const $=i=>document.getElementById(i);let broker='dhan',code='',cfg={};
+function tab(b){broker=b;$('tDhan').classList.toggle('on',b==='dhan');$('tAngel').classList.toggle('on',b==='angel');$('fDhan').classList.toggle('hide',b!=='dhan');$('fAngel').classList.toggle('hide',b!=='angel');}
+$('tDhan').onclick=()=>tab('dhan');$('tAngel').onclick=()=>tab('angel');
+fetch('/api/config').then(r=>r.json()).then(c=>{cfg=c;if(c.needCode)$('codeBox').style.display='block';if(c.envDhan)$('dEnv').textContent='Server par Dhan env vars set hain — fields khali chhod sakte ho.';if(c.envAngel)$('aEnv').textContent='Server par Angel env vars set hain — fields khali chhod sakte ho.';});
+const H=()=>({'Content-Type':'application/json','x-access-code':$('code').value});
+$('go').onclick=async()=>{
+ const symbols=[];if($('sN').checked)symbols.push('NIFTY');if($('sS').checked)symbols.push('SENSEX');
+ const creds=broker==='dhan'?{clientId:$('dCid').value,pin:$('dPin').value,totp:$('dTotp').value,token:$('dTok').value}:{apiKey:$('aKey').value,clientCode:$('aCc').value,pin:$('aPin').value,totp:$('aTotp').value};
+ $('go').disabled=true;$('out').classList.remove('hide');$('files').innerHTML='';$('log').textContent='';$('pb').style.width='0';$('st').textContent='Shuru ho raha hai…';
+ try{
+  const r=await fetch('/api/export',{method:'POST',headers:H(),body:JSON.stringify({broker,symbols,creds,kind:$('kind').value,interval:$('iv').value,years:$('yrs').value,dailyYears:$('dyrs').value})});
+  const j=await r.json();if(!j.ok)throw new Error(j.error||'fail');poll(j.id);
+ }catch(e){$('st').textContent='❌ '+e.message;$('go').disabled=false;}
+};
+async function poll(id){
+ try{
+  const r=await fetch('/api/job/'+id,{headers:H()});const j=await r.json();if(!j.ok)throw new Error(j.error);
+  $('pb').style.width=j.progress+'%';$('log').textContent=j.log.join('\n');$('log').scrollTop=1e9;
+  $('files').innerHTML=j.files.map(f=>'<div class="f"><div><b>'+f.name+'</b><br><span style="color:var(--m)">'+f.rows+' rows · '+f.kb+' KB<br>'+f.first+' → '+f.last+'</span></div><a href="/api/job/'+id+'/file/'+encodeURIComponent(f.name)+(cfg.needCode?'?code='+encodeURIComponent($('code').value):'')+'" download>⬇ CSV</a></div>').join('');
+  if(j.status==='running'){$('st').textContent='⏳ Chal raha hai… '+j.progress+'%';setTimeout(()=>poll(id),1500);}
+  else{$('st').textContent=j.status==='done'?'✅ Ho gaya — CSV download karke Claude ko bhejo':'❌ Error — log dekho';$('go').disabled=false;}
+ }catch(e){$('st').textContent='❌ '+e.message;$('go').disabled=false;}
+}
+</script></body></html>
